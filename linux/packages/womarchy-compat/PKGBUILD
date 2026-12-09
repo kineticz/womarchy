@@ -19,7 +19,7 @@
 
 pkgname=womarchy-compat
 pkgver=0.4.9
-pkgrel=2
+pkgrel=3
 pkgdesc='Omarchy on WSL: bootloader/snapshot stand-ins and the womarchy WSL overlay'
 arch=(any)
 url='https://github.com/kineticz/womarchy'
@@ -40,6 +40,7 @@ package() {
   install -Dm755 "$o/womarchy-apply-system" "$pkgdir/usr/bin/womarchy-apply-system"
   install -Dm755 "$o/womarchy-provision-user" "$pkgdir/usr/bin/womarchy-provision-user"
   install -Dm755 "$o/womarchy-rollback" "$pkgdir/usr/bin/womarchy-rollback"
+  install -Dm755 "$o/womarchy-skip-host-migrations" "$pkgdir/usr/bin/womarchy-skip-host-migrations"
   install -Dm755 "$o/oobe.sh" "$pkgdir/usr/lib/womarchy/oobe.sh"
   install -Dm644 "$o/omarchy.ico" "$pkgdir/usr/lib/womarchy/omarchy.ico"
   install -Dm755 "$o/wslg-hide-apps" "$pkgdir/usr/lib/womarchy/wslg-hide-apps"

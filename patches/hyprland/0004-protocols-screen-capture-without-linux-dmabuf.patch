@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Shital Shah <2096835+sytelus@users.noreply.github.com>
 Date: Wed, 30 Sep 2026 21:53:57 -0700
-Subject: [PATCH 4/7] protocols: screen capture without linux-dmabuf
+Subject: [PATCH 4/6] protocols: screen capture without linux-dmabuf
 
 Without a DRM device the linux-dmabuf protocol is not created, but ext-image-copy-capture sessions
 called PROTO::linuxDma->getMainDevice() unconditionally (null dereference: any screenshot tool
@@ -16,10 +16,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  3 files changed, 33 insertions(+), 23 deletions(-)
 
 diff --git a/src/protocols/ImageCopyCapture.cpp b/src/protocols/ImageCopyCapture.cpp
-index 20d990b..abfdc54 100644
+index 4b0f92a..d07f79b 100644
 --- a/src/protocols/ImageCopyCapture.cpp
 +++ b/src/protocols/ImageCopyCapture.cpp
-@@ -70,6 +70,8 @@ void CImageCopyCaptureSession::sendConstraints() {
+@@ -80,6 +80,8 @@ void CImageCopyCaptureSession::sendConstraints() {
  
      for (DRMFormat format : formats) {
          m_resource->sendShmFormat(NFormatUtils::drmToShm(format));
@@ -28,7 +28,7 @@ index 20d990b..abfdc54 100644
  
          auto     modifiers = g_pHyprRenderer->getDRMFormatModifiers(format);
  
-@@ -81,12 +83,15 @@ void CImageCopyCaptureSession::sendConstraints() {
+@@ -91,12 +93,15 @@ void CImageCopyCaptureSession::sendConstraints() {
          wl_array_release(&modsArr);
      }
  
@@ -50,7 +50,7 @@ index 20d990b..abfdc54 100644
  
      m_bufferSize = m_session->bufferSize();
      m_resource->sendBufferSize(m_bufferSize.x, m_bufferSize.y);
-@@ -282,21 +287,24 @@ void CImageCopyCaptureCursorSession::sendConstraints() {
+@@ -308,21 +313,24 @@ void CImageCopyCaptureCursorSession::sendConstraints() {
  
      m_sessionResource->sendShmFormat(NFormatUtils::drmToShm(format));
  
@@ -91,7 +91,7 @@ index 20d990b..abfdc54 100644
      m_bufferSize = m_session->bufferSize();
      m_sessionResource->sendBufferSize(m_bufferSize.x, m_bufferSize.y);
 diff --git a/src/protocols/Screencopy.cpp b/src/protocols/Screencopy.cpp
-index 75c2302..924cd11 100644
+index 0a0c29f..682dcf2 100644
 --- a/src/protocols/Screencopy.cpp
 +++ b/src/protocols/Screencopy.cpp
 @@ -1,4 +1,5 @@
@@ -100,7 +100,7 @@ index 75c2302..924cd11 100644
  #include "../managers/screenshare/ScreenshareManager.hpp"
  #include "core/Output.hpp"
  #include "../render/Renderer.hpp"
-@@ -88,7 +89,7 @@ CScreencopyFrame::CScreencopyFrame(SP<CZwlrScreencopyFrameV1> resource_, WP<CScr
+@@ -93,7 +94,7 @@ CScreencopyFrame::CScreencopyFrame(SP<CZwlrScreencopyFrameV1> resource_, WP<CScr
      m_resource->sendBuffer(NFormatUtils::drmToShm(format), bufSize.x, bufSize.y, stride);
  
      if (m_resource->version() >= 3) {
@@ -110,7 +110,7 @@ index 75c2302..924cd11 100644
  
          m_resource->sendBufferDone();
 diff --git a/src/protocols/ToplevelExport.cpp b/src/protocols/ToplevelExport.cpp
-index 4539ca5..5dbb9d5 100644
+index 0707871..ed8e9f7 100644
 --- a/src/protocols/ToplevelExport.cpp
 +++ b/src/protocols/ToplevelExport.cpp
 @@ -1,4 +1,5 @@
@@ -119,7 +119,7 @@ index 4539ca5..5dbb9d5 100644
  #include "../Compositor.hpp"
  #include "ForeignToplevelWlr.hpp"
  #include "../managers/screenshare/ScreenshareManager.hpp"
-@@ -86,7 +87,7 @@ CToplevelExportFrame::CToplevelExportFrame(SP<CHyprlandToplevelExportFrameV1> re
+@@ -91,7 +92,7 @@ CToplevelExportFrame::CToplevelExportFrame(SP<CHyprlandToplevelExportFrameV1> re
      const auto stride = minStride(PSHMINFO, bufSize.x);
      m_resource->sendBuffer(NFormatUtils::drmToShm(format), bufSize.x, bufSize.y, stride);
  

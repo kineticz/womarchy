@@ -24,6 +24,7 @@ defaults:
 
 env:
   SNAPSHOT: https://stable-mirror.omarchy.org
+  OMARCHY: https://pkgs.omarchy.org/stable/x86_64
   REPO_URL: https://github.com/${{ github.repository }}/releases/download/packages
 
 jobs:
@@ -37,11 +38,17 @@ jobs:
       checked: ${{ steps.seen.outputs.cache-hit != 'true' }}
       report: ${{ steps.install.outputs.report }}
     steps:
+      - uses: actions/checkout@v7
+
       - name: Snapshot fingerprint
         id: snap
         run: |
-          fp=$(for r in core extra; do curl -fsSL "$SNAPSHOT/$r/os/x86_64/$r.db" | sha256sum; done |
-               sha256sum | cut -c1-16)
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          for r in core extra; do curl -fsSL "$SNAPSHOT/$r/os/x86_64/$r.db" -o "$tmp/$r.db"; done
+          curl -fsSL "$OMARCHY/omarchy.db" -o "$tmp/omarchy.db"
+          fp=$(cd "$tmp" && sha256sum core.db extra.db omarchy.db | sha256sum | cut -c1-16)
           repo=$(curl -fsSL "$REPO_URL/womarchy.db" |
                  sha256sum | cut -c1-16)
           echo "key=snapshot-$fp-repo-$repo" >> "$GITHUB_OUTPUT"
@@ -51,27 +58,26 @@ jobs:
         uses: actions/cache@v6
         with:
           path: checked
-          key: ${{ steps.snap.outputs.key }}
+          key: ${{ steps.snap.outputs.key }}-${{ hashFiles('tools/snapshot-report.sh', 'tools/configure-omarchy-stable.sh', 'linux/packages/ref/*.PKGBUILD') }}
 
       - name: Install our packages on the snapshot
         if: steps.seen.outputs.cache-hit != 'true'
         id: install
         run: |
-          set -uo pipefail
-          echo "Server = $SNAPSHOT/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+          set -euo pipefail
+          bash tools/configure-omarchy-stable.sh
           # our signed repository first, configured as on installed systems
-          sed -i "/^\[core\]/i [womarchy]\\nSigLevel = PackageRequired DatabaseRequired\\nServer = $REPO_URL\\n" /etc/pacman.conf
-          pacman-key --init && pacman-key --populate archlinux
-          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/linux/packages/womarchy-keyring/womarchy.asc" | pacman-key --add -
+          sed -i "/^\[omarchy\]/i [womarchy]\\nSigLevel = PackageRequired DatabaseRequired\\nServer = $REPO_URL\\n" /etc/pacman.conf
+          pacman-key --add linux/packages/womarchy-keyring/womarchy.asc
           pacman-key --lsign-key E0294A6FFD4CC7FF61F86F0BB0EE0B3F4029644C
           report=$(mktemp)
-          script=$(mktemp)
-          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/tools/snapshot-report.sh" -o "$script"
-          bash "$script" > "$report"
-          rm -f "$script"
+          bash tools/snapshot-report.sh > "$report"
           cat "$report"
           { echo 'report<<EOF'; cat "$report"; echo EOF; } >> "$GITHUB_OUTPUT"
-          mkdir -p checked
+          if [[ ! -s $report ]]; then
+            mkdir -p checked
+            touch checked/done
+          fi
 
   issue:
     needs: check
@@ -92,8 +98,8 @@ jobs:
             body=$(printf '%s\n\n%s\n\n%s\n' \
               "Omarchy's package snapshot changed and womarchy's packages no longer fit it ([check]($run)):" \
               "$REPORT" \
-              "Fix: rebuild the affected packages with the [packages workflow](../actions/workflows/packages.yml). Until then, \`omarchy update\` stops before changing anything.")
-            if [[ -n $open ]]; then gh issue comment "$open" --body "$body"
+              "Fix: rebase and rebuild the affected packages with the [packages workflow](../actions/workflows/packages.yml). Test the complete compositor stack before publishing.")
+            if [[ -n $open ]]; then gh issue edit "$open" --body "$body"
             else gh issue create --title "Rebuild needed: Omarchy's package snapshot moved" --label rebuild-needed --body "$body"; fi
           elif [[ -n $open ]]; then
             gh issue close "$open" --comment "Our packages fit the current snapshot again ([check]($run))."

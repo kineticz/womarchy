@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Shital Shah <2096835+sytelus@users.noreply.github.com>
 Date: Wed, 30 Sep 2026 21:53:57 -0700
-Subject: [PATCH 1/7] render: DRM-free mode (surfaceless EGL, shm output
+Subject: [PATCH 1/6] render: DRM-free mode (surfaceless EGL, shm output
  buffers)
 
 Let Hyprland composite on a GPU it can only reach through EGL (no DRM render node, no GBM, no
@@ -22,20 +22,20 @@ Nothing changes when a DRM fd exists.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  src/output/Monitor.cpp           | 12 ++++-
- src/render/GLRenderer.cpp        | 12 ++++-
+ src/render/GLRenderer.cpp        |  9 +++-
  src/render/OpenGL.cpp            | 25 +++++++--
- src/render/OpenGL.hpp            |  8 ++-
+ src/render/OpenGL.hpp            | 10 +++-
  src/render/Renderbuffer.cpp      |  4 ++
  src/render/Renderbuffer.hpp      |  3 ++
  src/render/gl/GLRenderbuffer.cpp | 91 ++++++++++++++++++++++++++++++++
  src/render/gl/GLRenderbuffer.hpp |  4 ++
- 8 files changed, 150 insertions(+), 9 deletions(-)
+ 8 files changed, 148 insertions(+), 10 deletions(-)
 
 diff --git a/src/output/Monitor.cpp b/src/output/Monitor.cpp
-index e69d8dd..addd5af 100644
+index 7775fca..c7c7584 100644
 --- a/src/output/Monitor.cpp
 +++ b/src/output/Monitor.cpp
-@@ -2644,6 +2644,8 @@ void CMonitorState::ensureBufferPresent() {
+@@ -2592,6 +2592,8 @@ void CMonitorState::ensureBufferPresent() {
      if (STATE.buffer) {
          if (const auto params = STATE.buffer->dmabuf(); params.success && params.format == m_owner->m_drmFormat)
              return;
@@ -44,7 +44,7 @@ index e69d8dd..addd5af 100644
      }
  
      // this is required for modesetting being possible and might be missing in case of first tests in the renderer
-@@ -2686,13 +2688,19 @@ bool CMonitorState::updateSwapchain() {
+@@ -2637,13 +2639,19 @@ bool CMonitorState::updateSwapchain() {
          return true;
      }
  
@@ -67,35 +67,32 @@ index e69d8dd..addd5af 100644
      return m_owner->m_output->swapchain->reconfigure(options);
  }
 diff --git a/src/render/GLRenderer.cpp b/src/render/GLRenderer.cpp
-index 1dab5a0..eca57b4 100644
+index 17d8c38..373605e 100644
 --- a/src/render/GLRenderer.cpp
 +++ b/src/render/GLRenderer.cpp
-@@ -105,8 +105,18 @@ void CHyprGLRenderer::endRender(const std::function<void()>& renderingDoneCallba
-     if (m_renderMode == RENDER_MODE_FULL_FAKE)
-         return;
+@@ -135,8 +135,15 @@ SRenderResult CHyprGLRenderer::endRender(const std::function<void()>& renderingD
+         .finalDamage = m_context.m_data.damage,
+     };
  
--    if (m_renderMode == RENDER_MODE_NORMAL)
-+    if (m_renderMode == RENDER_MODE_NORMAL) {
-+        // CPU (shm) output buffers can't be rendered to directly; copy the updated pixels over
-+        if (m_currentRenderbuffer) {
-+            // render damage is in output coordinates; the buffer is untransformed (as in frameDamage)
-+            CRegion bufferDamage = g_pHyprRenderer->m_renderData.damage.copy();
+-    if (mode == RENDER_MODE_NORMAL)
++    if (mode == RENDER_MODE_NORMAL) {
++        if (m_context.m_currentRenderbuffer) {
++            CRegion bufferDamage = m_context.m_data.damage.copy();
 +            bufferDamage.transform(Math::wlTransformToHyprutils(Math::invertTransform(PMONITOR->m_transform)), PMONITOR->m_transformedSize.x,
 +                                   PMONITOR->m_transformedSize.y);
-+            m_currentRenderbuffer->readbackToBuffer(bufferDamage);
++            m_context.m_currentRenderbuffer->readbackToBuffer(bufferDamage);
 +        }
-+
-         PMONITOR->m_output->state->setBuffer(m_currentBuffer);
+         PMONITOR->m_output->state->setBuffer(m_context.m_currentBuffer);
 +    }
  
-     if (!explicitSyncSupported()) {
-         Log::logger->log(Log::TRACE, "renderer: Explicit sync unsupported, falling back to implicit in endRender");
+     // All draws use the same EGL context, so this submission also covers earlier
+     // snapshots and aborted draws. Detach their locks before resetting the session.
 diff --git a/src/render/OpenGL.cpp b/src/render/OpenGL.cpp
-index baee1ad..bc50fb8 100644
+index cb2801c..b176741 100644
 --- a/src/render/OpenGL.cpp
 +++ b/src/render/OpenGL.cpp
-@@ -149,7 +149,7 @@ static ShaderFeatureFlags globalFeatures() {
-         0;
+@@ -157,7 +157,7 @@ static ShaderFeatureFlags globalFeatures(CRenderContext& ctx) {
+     return ctx.m_data.pMonitor && ctx.m_data.pMonitor->needsUnmodifiedCopy() && ctx.m_data.currentFB->getMirrorTexture() ? SH_FEAT_MIRROR : 0;
  }
  
 -void CHyprOpenGLImpl::initEGL(bool gbm) {
@@ -103,7 +100,7 @@ index baee1ad..bc50fb8 100644
      std::vector<EGLint> attrs;
      if (m_exts.KHR_display_reference) {
          attrs.push_back(EGL_TRACK_REFERENCES_KHR);
-@@ -158,7 +158,14 @@ void CHyprOpenGLImpl::initEGL(bool gbm) {
+@@ -166,7 +166,14 @@ void CHyprOpenGLImpl::initEGL(bool gbm) {
  
      attrs.push_back(EGL_NONE);
  
@@ -119,7 +116,7 @@ index baee1ad..bc50fb8 100644
      if (m_eglDisplay == EGL_NO_DISPLAY)
          RASSERT(false, "EGL: failed to create a platform display");
  
-@@ -330,12 +337,20 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+@@ -338,12 +345,20 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
      RASSERT(eglBindAPI(EGL_OPENGL_ES_API) != EGL_FALSE, "Couldn't bind to EGL's opengl ES API. This means your gpu driver f'd up. This is not a hyprland issue.");
  
      bool success = false;
@@ -142,7 +139,7 @@ index baee1ad..bc50fb8 100644
          }
      }
  
-@@ -351,7 +366,7 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
+@@ -359,7 +374,7 @@ CHyprOpenGLImpl::CHyprOpenGLImpl() : m_drmFD(g_pCompositor->m_drmRenderNode.fd >
              if (!m_gbmDevice)
                  RASSERT(false, "Couldn't open a gbm device");
  
@@ -152,24 +149,26 @@ index baee1ad..bc50fb8 100644
      }
  
 diff --git a/src/render/OpenGL.hpp b/src/render/OpenGL.hpp
-index fc0e345..582a960 100644
+index ffaa353..d5795df 100644
 --- a/src/render/OpenGL.hpp
 +++ b/src/render/OpenGL.hpp
-@@ -326,7 +326,13 @@ namespace Render::GL {
-         GLuint                           m_currentProgram;
+@@ -337,8 +337,14 @@ namespace Render::GL {
+         GLuint                  m_currentProgram;
  
-         void                             initDRMFormats();
--        void                             initEGL(bool gbm);
+         void                    initDRMFormats();
+-        void                    initEGL(bool gbm);
+-        EGLDeviceEXT            eglDeviceFromDRMFD(int drmFD);
 +        enum eEGLPlatform : uint8_t {
 +            EGL_PLATFORM_KIND_DEVICE = 0,
 +            EGL_PLATFORM_KIND_GBM,
 +            EGL_PLATFORM_KIND_SURFACELESS, // no DRM device at all (e.g. WSL2 via Mesa d3d12)
 +        };
 +
-+        void                             initEGL(eEGLPlatform platform);
-         EGLDeviceEXT                     eglDeviceFromDRMFD(int drmFD);
++        void                    initEGL(eEGLPlatform platform);
++        EGLDeviceEXT                     eglDeviceFromDRMFD(int drmFD);
  
          // for the final shader
+         std::array<CTimer, POINTER_PRESSED_HISTORY_LENGTH>   m_pressedHistoryTimers    = {};
 diff --git a/src/render/Renderbuffer.cpp b/src/render/Renderbuffer.cpp
 index 34ce3e6..270cc9e 100644
 --- a/src/render/Renderbuffer.cpp
@@ -197,7 +196,7 @@ index e19af22..11c16f5 100644
  
        protected:
 diff --git a/src/render/gl/GLRenderbuffer.cpp b/src/render/gl/GLRenderbuffer.cpp
-index 794d035..052fbc1 100644
+index efd0e73..0672c6c 100644
 --- a/src/render/gl/GLRenderbuffer.cpp
 +++ b/src/render/gl/GLRenderbuffer.cpp
 @@ -10,6 +10,7 @@
@@ -208,9 +207,9 @@ index 794d035..052fbc1 100644
  
  using namespace Render::GL;
  
-@@ -34,6 +35,11 @@ CGLRenderbuffer::~CGLRenderbuffer() {
- CGLRenderbuffer::CGLRenderbuffer(SP<Aquamarine::IBuffer> buffer, uint32_t format) : IRenderbuffer(buffer, format) {
-     auto dma = buffer->dmabuf();
+@@ -34,6 +35,11 @@ CGLRenderbuffer::CGLRenderbuffer(SP<Aquamarine::IBuffer> buffer, uint32_t format
+     CFramebufferBindingGuard bindings{g_pHyprOpenGL};
+     auto                     dma = buffer->dmabuf();
  
 +    if (!dma.success && buffer->shm().success) {
 +        initShm(buffer);
@@ -219,8 +218,8 @@ index 794d035..052fbc1 100644
 +
      m_image = g_pHyprOpenGL->createEGLImage(dma);
      if (m_image == EGL_NO_IMAGE_KHR) {
-         Log::logger->log(Log::ERR, "rb: createEGLImage failed");
-@@ -73,3 +79,88 @@ void CGLRenderbuffer::bind() {
+         LOG(Log::ERR, "rb: createEGLImage failed");
+@@ -71,3 +77,88 @@ void CGLRenderbuffer::bind() {
  void CGLRenderbuffer::unbind() {
      GLFB(m_framebuffer)->unbind();
  }
@@ -291,7 +290,8 @@ index 794d035..052fbc1 100644
 +        glFormat = GL_BGRA_EXT;
 +
 +    g_pHyprOpenGL->makeEGLCurrent();
-+    glBindFramebuffer(GL_READ_FRAMEBUFFER, GLFB(m_framebuffer)->getFBID());
++    CFramebufferBindingGuard bindings{g_pHyprOpenGL};
++    g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, GLFB(m_framebuffer)->getFBID());
 +    glPixelStorei(GL_PACK_ALIGNMENT, 1);
 +    glPixelStorei(GL_PACK_ROW_LENGTH, shm.stride / 4);
 +
@@ -306,7 +306,6 @@ index 794d035..052fbc1 100644
 +
 +    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
 +    glPixelStorei(GL_PACK_ALIGNMENT, 4);
-+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 +    buffer->endDataPtr();
 +}
 diff --git a/src/render/gl/GLRenderbuffer.hpp b/src/render/gl/GLRenderbuffer.hpp

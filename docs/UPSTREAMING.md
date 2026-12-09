@@ -21,7 +21,7 @@ themselves are in [patches/](../patches/README.md).
 | # | Project | Change | Kind | Notes |
 |---|---|---|---|---|
 | 1 | Hyprland | [0004](../patches/hyprland/0004-protocols-screen-capture-without-linux-dmabuf.patch) screen capture without linux-dmabuf | crash fix | Independent. Reproducible on any setup where linux-dmabuf isn't created (e.g. software rendering). |
-| 2 | Hyprland | [0005](../patches/hyprland/0005-input-absolute-pointer-motion-relative-to-the-backen.patch) absolute motion per output | bug fix | **Already fixed upstream** (main passes the output to `warpAbsolute`). Drop the patch when we move to a Hyprland release that has it. |
+| 2 | Hyprland | Absolute motion per output | bug fix | **Already fixed upstream** and dropped from the Womarchy patch series at 0.57.2. |
 | 3 | Mesa | [0001](../patches/mesa/0001-d3d12-reclaim-outside-pb-manager-locks.patch) d3d12 reclaim deadlock | deadlock fix | Independent. Merge request on gitlab.freedesktop.org, with the backtrace from the commit message. |
 | 4 | Microsoft WSL | Issues (below) | reports | No code. |
 | 4a | Mesa | [0006](../patches/mesa/0006-vulkan-device-select-only-match-PCI-devices-against-.patch) device-select on non-PCI display devices | crash fix | Independent; Mesa main has the bug. Reproducible on any compositor whose linux-dmabuf main device is a platform device. |

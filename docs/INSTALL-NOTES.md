@@ -38,8 +38,16 @@ These are distilled, repeatable requirements and steps, each with the reason beh
 - User PATH edits fail closed (never write a PATH that couldn't be read). The previous value is appended to `%LOCALAPPDATA%\Programs\Omarchy\path-backup.txt`.
 
 ## Packages (the `[womarchy]` repo)
-- **(script)** Add the repo **before** `[core]`/`[extra]` in `/etc/pacman.conf` so its same-named packages win: `aquamarine`, `hyprland`, `mesa`, `vulkan-dzn`, `vulkan-swrast`, `vulkan-mesa-implicit-layers`, `vulkan-mesa-layers` (pkgrel `<arch>.<n>`), plus `womarchy-session`. Build with `linux/packages/build-all.sh` in an Arch distro. See WORKLOG §17.
-- When Arch bumps one of these packages, `pacman -Syu` would replace ours with Arch's. **(script)** Rebuild ours against the new Arch PKGBUILD (`ref/`), or hold them with `IgnorePkg` until rebuilt.
+- Keep the signed `[womarchy]` repo **first**, including before `[omarchy]`: pacman uses the first repository that contains a package name. Womarchy supplies `aquamarine`, `hyprland`, `mesa`, the split Vulkan packages, and `womarchy-session`.
+- With the new compositor bundle installed, `womarchy-session` and Hyprland require the Womarchy backend providers. If the repo is missing, a stock Hyprland or Aquamarine cannot silently replace the patched build. Rebuild against Omarchy stable as described in [Development](DEVELOPMENT.md#updating-the-wsl-compositor-stack); use a temporary hold only while staging and testing a replacement.
+
+## Omarchy migration recovery on WSL
+
+If Omarchy stops at migration `1795834060` with `mkinitcpio: command not found`, do not install
+`mkinitcpio` or change the bootloader: Windows starts the WSL kernel, and the viewer starts the desktop.
+Run `womarchy-skip-host-migrations` as your regular user, then `omarchy update` in an interactive terminal.
+The helper records only reviewed, exact versions of hardware-only migrations in your per-user migration
+state. It does not mark an initramfs as rebuilt, change Omarchy's scripts, or run the remaining migrations.
 
 ## Session
 - **(script)** Entry point `/usr/bin/womarchy-session` (package `womarchy-session`), launched by `omarchy.exe` via `wsl.exe -d <distro> --exec`. It prints `WOMARCHY_VMID=`, prepares the environment and runs `uwsm start -g -1 -e -D Hyprland hyprland.desktop`.

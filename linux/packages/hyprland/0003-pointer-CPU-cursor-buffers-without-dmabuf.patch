@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Shital Shah <2096835+sytelus@users.noreply.github.com>
 Date: Wed, 30 Sep 2026 21:53:57 -0700
-Subject: [PATCH 3/7] pointer: CPU cursor buffers without dmabuf
+Subject: [PATCH 3/6] pointer: CPU cursor buffers without dmabuf
 
 When the preferred allocator hands out CPU (shm) buffers, the cursor buffer size comes from the
 buffer itself (there is no dmabuf to ask), and the CPU cursor path is used automatically, so
@@ -13,10 +13,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
  1 file changed, 8 insertions(+), 5 deletions(-)
 
 diff --git a/src/pointer/PointerManager.cpp b/src/pointer/PointerManager.cpp
-index e3e81af..fd78f58 100644
+index 54eb8cb..935c578 100644
 --- a/src/pointer/PointerManager.cpp
 +++ b/src/pointer/PointerManager.cpp
-@@ -442,7 +442,9 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
+@@ -550,7 +550,9 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
  
      static auto PCPUBUFFER = CConfigValue<Config::INTEGER>("cursor:use_cpu_buffer");
  
@@ -25,10 +25,10 @@ index e3e81af..fd78f58 100644
 +    const bool  cpuOnlyBackend     = PREFERREDALLOC && PREFERREDALLOC->type() == Aquamarine::AQ_ALLOCATOR_TYPE_SHM; // no GPU buffers to render into
 +    const bool  shouldUseCpuBuffer = cpuOnlyBackend || *PCPUBUFFER == 1 || (*PCPUBUFFER != 0 && g_pHyprRenderer->isNvidia());
  
-     if (maxSize == Vector2D{}) {
-         Log::logger->log(Log::TRACE, "hardware cursor has zero max size {}, current {}", maxSize, m_currentCursorImage.size);
-@@ -454,8 +456,8 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
-             Log::logger->log(Log::TRACE, "hardware cursor too big! {} > {}", m_currentCursorImage.size, maxSize);
+     if (maxSize == Vector2D{} || cursorSize.x <= 0 || cursorSize.y <= 0) {
+         LOG(Log::TRACE, "hardware cursor has zero max size {}, current {}", maxSize, cursorSize);
+@@ -562,8 +564,8 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
+             LOG(Log::TRACE, "hardware cursor too big! {} > {}", cursorSize, maxSize);
              return nullptr;
          }
 -    } else
@@ -38,7 +38,7 @@ index e3e81af..fd78f58 100644
  
      if (!state->monitor->m_cursorSwapchain || maxSize != state->monitor->m_cursorSwapchain->currentOptions().size ||
          shouldUseCpuBuffer != (state->monitor->m_cursorSwapchain->getAllocator()->type() != Aquamarine::AQ_ALLOCATOR_TYPE_GBM)) {
-@@ -552,9 +554,10 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
+@@ -660,9 +662,10 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
          // then, we just yeet it into the dumb buffer
  
          const auto DMABUF      = buf->dmabuf();
@@ -50,12 +50,12 @@ index e3e81af..fd78f58 100644
          auto CAIRODATASURFACE = cairo_image_surface_create_for_data(texData.data(), CAIRO_FORMAT_ARGB32, texture->m_size.x, texture->m_size.y, texture->m_size.x * 4);
  
          auto CAIRO = cairo_create(CAIROSURFACE);
-@@ -574,7 +577,7 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
-         // we need to scale the cursor to the right size, because it might not be (esp with XCursor)
-         const auto SCALE = texture->m_size / (m_currentCursorImage.size / m_currentCursorImage.scale * state->monitor->m_scale);
-         const auto SX = SCALE.x, SY = SCALE.y;
--        const auto BW = sc<double>(DMABUF.size.x), BH = sc<double>(DMABUF.size.y);
-+        const auto BW = sc<double>(BUFSIZE.x), BH = sc<double>(BUFSIZE.y);
+@@ -674,7 +677,7 @@ SP<Aquamarine::IBuffer> CPointerManager::renderHWCursorBuffer(SP<CPointerManager
  
-         // Cairo pattern matrix maps destination coords to source coords (inverse of visual transform).
-         // x_src = xx * x_dst + xy * y_dst + x0
+         const auto PATTERNPRE = cairo_pattern_create_for_surface(CAIRODATASURFACE);
+         cairo_pattern_set_filter(PATTERNPRE, CAIRO_FILTER_BILINEAR);
+-        const auto matrixPre = image.cairoMatrix(texture->m_size, state->monitor->m_scale, state->monitor->m_transform, DMABUF.size);
++        const auto matrixPre = image.cairoMatrix(texture->m_size, state->monitor->m_scale, state->monitor->m_transform, BUFSIZE);
+ 
+         cairo_pattern_set_matrix(PATTERNPRE, &matrixPre);
+         cairo_set_source(CAIRO, PATTERNPRE);

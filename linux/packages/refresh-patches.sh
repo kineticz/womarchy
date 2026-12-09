@@ -9,12 +9,15 @@ cd "$ROOT"
 
 export_series() { # <fork> <upstream tag> <patch dir>
   [ -z "$(git -C "$1" status --porcelain --untracked-files=no)" ] || { echo "$1 has uncommitted changes" >&2; exit 1; }
+  git -C "$1" merge-base --is-ancestor "$2" HEAD || {
+    echo "$1 is not based on $2; rebase it or set WOMARCHY_SRC to the new worktrees" >&2; exit 1;
+  }
   rm -f "$3"/0*.patch
   # Keep exports independent of a contributor's diff.algorithm setting.
   git -C "$1" format-patch --quiet --zero-commit --no-signature --diff-algorithm=myers -o "$ROOT/$3" "$2..HEAD"
 }
-export_series src/aquamarine "$AQUAMARINE_TAG" patches/aquamarine
-export_series src/Hyprland "$HYPRLAND_TAG" patches/hyprland
+export_series "${WOMARCHY_SRC:-src}/aquamarine" "$AQUAMARINE_TAG" patches/aquamarine
+export_series "${WOMARCHY_SRC:-src}/Hyprland" "$HYPRLAND_TAG" patches/hyprland
 
 for pkg in aquamarine hyprland; do
   rm -f linux/packages/$pkg/0*.patch

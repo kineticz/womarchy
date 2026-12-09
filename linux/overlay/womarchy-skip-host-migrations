@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Mark reviewed bare-metal-only migrations in the current user's Omarchy state.
+# Never change upstream scripts or pretend that a boot image was rebuilt.
+set -euo pipefail
+if [[ $(systemd-detect-virt 2>/dev/null || true) != wsl || $EUID == 0 ]]; then
+  echo 'Run this only as your regular desktop user inside WSL.' >&2
+  exit 1
+fi
+state=${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}
+migrations=${OMARCHY_PATH:-/usr/share/omarchy}/migrations
+failed=0
+while read -r id expected reason; do
+  file=$migrations/$id.sh
+  marker=$state/$id.sh
+  [[ -f $file && ! -e $marker ]] || continue
+  if ! printf '%s  %s\n' "$expected" "$file" | sha256sum --check --status; then
+    printf 'Not skipping %s: its contents changed and need review.\n' "$id" >&2
+    failed=1
+    continue
+  fi
+  mkdir -p -- "$state"
+  (set -o noclobber; printf 'Skipped on WSL: %s\n' "$reason" >"$marker")
+  printf '%s: skipped on WSL (%s).\n' "$id" "$reason"
+done <<'REVIEWED'
+1795834060 6954524b9c5ecfe72880704d9b8d4b8deeb23e5321862b23b82ab7732e17ca16 boot splash and display manager; Womarchy starts the desktop via the Windows viewer
+1795872650 710e9d1a8f867cecf298eaa95de318d46acd4c527b0f8440895199481dc241e0 host kernel module loading
+1795944847 38ac9622518d7bd6b944c5035eb0eec263432504d5a0571313a86360d975c3f8 bare-metal sysctl and transparent hugepage policy
+1795954705 c8d4525d81921de8349915239fab6db3d4692b3ce1bb8a8cd40cc41dfe48368c shared kernel memory compaction policy
+1796207640 c758221982bd1aed92f899b697ef005d4392d2e081f46033bc28426a7a32dec4 boot splash keyboard and initramfs follow-up
+1796296710 8b920eaa040c34922eb6aafc294c6e41895b033b0a8fe83a32f991e72f41c9c5 bare-metal UEFI Secure Boot package
+REVIEWED
+exit "$failed"

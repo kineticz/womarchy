@@ -114,14 +114,38 @@ All of it runs on GitHub's free runners for public repositories; nothing runs on
 |---|---|---|
 | [checks](../.github/workflows/checks.yml) | Every push and pull request | `omarchy.exe` build, unit tests and clippy; shellcheck and `bash -n`; Python and PowerShell parse checks; docs links ([tools/check-links.py](../tools/check-links.py)); secrets and personal paths ([tools/check-secrets.py](../tools/check-secrets.py)). A few minutes. |
 | [packages](../.github/workflows/packages.yml) | On demand (Actions → packages → Run workflow) | Builds the listed packages in an Arch container on Omarchy's package snapshot. Then **waits for a maintainer's approval** before signing and publishing them to the `packages` release (the signed `[womarchy]` repository). |
-| [snapshot watch](../.github/workflows/snapshot-watch.yml) | Daily | If Omarchy's snapshot moved: checks our packages still install and link on it, and opens or closes a `rebuild-needed` issue. Under a minute when nothing changed. |
+| [snapshot watch](../.github/workflows/snapshot-watch.yml) | Daily | Watches Omarchy stable and its Arch snapshot. Reports changes to the Hyprland/Aquamarine base versions and checks that the published compositor, titlebars, portal and related dependencies still install together. |
 
 The signing key exists only as the `womarchy-repo` environment's secret. That environment only runs on `main` and requires a reviewer's approval.
+
+## Updating the WSL compositor stack
+
+Use the versions in the **Omarchy stable package repository**, not GitHub `master` or the latest
+standalone Arch builds. Import the matching Omarchy recipes into `linux/packages/ref` and keep their
+patches in the corresponding package directories. For this port, the bases are:
+
+- Hyprland `0.57.2-12`: [Omarchy recipe at `9155529`](https://github.com/omacom/omarchy-pkgs/tree/91555291e2c70c08cfe1d8d323fcc152924cfba7/pkgbuilds/hyprland).
+- Aquamarine `0.16.0-1.4`: [Omarchy recipe at `26e8ca9`](https://github.com/omacom/omarchy-pkgs/tree/26e8ca9b3d9b181c77f0062b825a446f9290f6e4/pkgbuilds/aquamarine).
+  The two numbered Omarchy patches are stored with an `omarchy-` prefix to distinguish them from our exported series.
+
+Rebase the Womarchy patches on the matching upstream tags, regenerate the recipes, and build
+`aquamarine hyprland womarchy-session` together. Aquamarine 0.16 changes the soname to 15: upgrade
+its consumers (including Hyprtoolkit, Hyprland GUI utilities and portal) in the same full transaction.
+The `packages` job checks that the stack installs, rejects a stock Hyprland replacement, and renders
+frames through both WDP transports with a test client. Also run the candidate on a disposable WSL
+distro with the real Windows viewer: check the first shared-memory frame, input, capture, and a clean
+restart before approving signing and publication. Keep a working
+package set or WSL export for rollback; the temporary `IgnorePkg` hold is not a long-term solution.
+
+Keep the signed `[womarchy]` repo first. `womarchy-session` depends on `womarchy-hyprland-backend`,
+and patched Hyprland depends on `womarchy-aquamarine-backend`. Ordinary Omarchy/Arch packages do
+not provide either capability, so pacman refuses a transaction that would silently swap them in.
+This check takes effect once the new session and compositor packages are installed together.
 
 ## Releasing
 
 1. Change the code and push; `checks` must pass.
-2. Rebuild packages whose sources changed: run the **packages** workflow with their names (e.g. `womarchy-session womarchy-compat`), then approve its publish step. Installed systems pick them up with their next `omarchy update`.
+2. Rebuild packages whose sources changed: run the **packages** workflow with their names (e.g. `aquamarine hyprland womarchy-session` for the compositor stack), then approve its publish step. Installed systems pick them up with their next `omarchy update`.
 3. For a new image (when the overlay or the first-run experience changed):
    - fetch the signed repository: `linux/packages/fetch-signed-db.sh --fetch-packages --prune`;
    - build the lite image ([linux/image/README.md](../linux/image/README.md)) and test it with `linux/image/test-image.ps1`.

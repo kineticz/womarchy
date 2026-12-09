@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Shital Shah <2096835+sytelus@users.noreply.github.com>
 Date: Wed, 30 Sep 2026 21:53:57 -0700
-Subject: [PATCH 2/7] compositor: select aquamarine's wsl backend with
+Subject: [PATCH 2/6] compositor: select aquamarine's wsl backend with
  HYPRLAND_BACKEND=wsl
 
 With HYPRLAND_BACKEND=wsl, create aquamarine's "wsl" (remote viewer) backend as mandatory plus the
@@ -11,15 +11,15 @@ report know the backend by name.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  src/Compositor.cpp         | 29 ++++++++++++++++++++---------
- src/debug/HyprCtl.cpp      |  6 ++++++
  src/helpers/SystemInfo.cpp |  2 ++
+ src/ipc/s1/Commands.cpp    |  6 ++++++
  3 files changed, 28 insertions(+), 9 deletions(-)
 
 diff --git a/src/Compositor.cpp b/src/Compositor.cpp
-index 1d2d8b9..5fcfad5 100644
+index 63a5d77..60aa551 100644
 --- a/src/Compositor.cpp
 +++ b/src/Compositor.cpp
-@@ -308,15 +308,26 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
+@@ -315,15 +315,26 @@ void CCompositor::initServer(std::string socketName, int socketFd) {
  
      std::vector<Aquamarine::SBackendImplementationOptions> implementations;
      Aquamarine::SBackendImplementationOptions              option;
@@ -55,11 +55,31 @@ index 1d2d8b9..5fcfad5 100644
  
      m_aqBackend = CBackend::create(implementations, options);
  
-diff --git a/src/debug/HyprCtl.cpp b/src/debug/HyprCtl.cpp
-index 060e25b..1fb77e6 100644
---- a/src/debug/HyprCtl.cpp
-+++ b/src/debug/HyprCtl.cpp
-@@ -1792,6 +1792,12 @@ static std::string dispatchOutput(eHyprCtlOutputFormat format, std::string reque
+diff --git a/src/helpers/SystemInfo.cpp b/src/helpers/SystemInfo.cpp
+index c3d9e91..33fdd9e 100644
+--- a/src/helpers/SystemInfo.cpp
++++ b/src/helpers/SystemInfo.cpp
+@@ -44,6 +44,7 @@ std::string SystemInfo::getStatus(eOutputFormat fmt) {
+     switch (backendType) {
+         case Aquamarine::AQ_BACKEND_DRM: backendStr = "drm"; break;
+         case Aquamarine::AQ_BACKEND_WAYLAND: backendStr = "wayland"; break;
++        case Aquamarine::AQ_BACKEND_WSL: backendStr = "wsl"; break;
+         default: backendStr = "error"; break;
+     }
+ 
+@@ -155,6 +156,7 @@ std::string SystemInfo::getSystemInfo() {
+             case Aquamarine::AQ_BACKEND_DRM: return "drm";
+             case Aquamarine::AQ_BACKEND_HEADLESS: return "headless";
+             case Aquamarine::AQ_BACKEND_WAYLAND: return "wayland";
++            case Aquamarine::AQ_BACKEND_WSL: return "wsl";
+             default: break;
+         }
+         return "?";
+diff --git a/src/ipc/s1/Commands.cpp b/src/ipc/s1/Commands.cpp
+index fb12ee2..e4f5434 100644
+--- a/src/ipc/s1/Commands.cpp
++++ b/src/ipc/s1/Commands.cpp
+@@ -1862,6 +1862,12 @@ static std::string dispatchOutput(eHyprCtlOutputFormat format, std::string reque
                  impl->createOutput(vars[3]);
                  break;
              }
@@ -72,23 +92,3 @@ index 060e25b..1fb77e6 100644
          }
  
          if (!added)
-diff --git a/src/helpers/SystemInfo.cpp b/src/helpers/SystemInfo.cpp
-index 1cc9db0..05ebaa4 100644
---- a/src/helpers/SystemInfo.cpp
-+++ b/src/helpers/SystemInfo.cpp
-@@ -42,6 +42,7 @@ std::string SystemInfo::getStatus(eHyprCtlOutputFormat fmt) {
-     switch (backendType) {
-         case Aquamarine::AQ_BACKEND_DRM: backendStr = "drm"; break;
-         case Aquamarine::AQ_BACKEND_WAYLAND: backendStr = "wayland"; break;
-+        case Aquamarine::AQ_BACKEND_WSL: backendStr = "wsl"; break;
-         default: backendStr = "error"; break;
-     }
- 
-@@ -153,6 +154,7 @@ std::string SystemInfo::getSystemInfo() {
-             case Aquamarine::AQ_BACKEND_DRM: return "drm";
-             case Aquamarine::AQ_BACKEND_HEADLESS: return "headless";
-             case Aquamarine::AQ_BACKEND_WAYLAND: return "wayland";
-+            case Aquamarine::AQ_BACKEND_WSL: return "wsl";
-             default: break;
-         }
-         return "?";

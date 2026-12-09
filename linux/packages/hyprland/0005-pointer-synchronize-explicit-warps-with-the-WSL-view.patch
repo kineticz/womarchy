@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Kaiyin Zhong <kaiyin@zhong.science>
 Date: Tue, 3 Nov 2026 21:22:31 +0100
-Subject: [PATCH 6/7] pointer: synchronize explicit warps with the WSL viewer
+Subject: [PATCH 5/6] pointer: synchronize explicit warps with the WSL viewer
 
 After the no_warps guard and layout clamping, notify WSL outputs of explicit cursor warps. Reuse the existing monitor coordinate helper for scale and transform handling; leave incoming motion and other backends unchanged. Requires the patched Aquamarine warpCursor entry point.
 ---
@@ -37,24 +37,24 @@ index 4b24745..5c2e341 100644
      Desktop::focusState()->rawMonitorFocus(PMONITORNEW);
  }
 diff --git a/src/pointer/PointerManager.hpp b/src/pointer/PointerManager.hpp
-index 074240f..49f7715 100644
+index 72e24d7..2c092c4 100644
 --- a/src/pointer/PointerManager.hpp
 +++ b/src/pointer/PointerManager.hpp
-@@ -66,6 +66,8 @@ namespace Pointer {
- 
+@@ -75,6 +75,8 @@ namespace Pointer {
          //
          Vector2D position();
+         Vector2D untransformedPosition() const;
 +        // Monitor-local physical pixels, including the output transform but excluding the hotspot.
 +        Vector2D getCursorPosForMonitor(PHLMONITOR pMonitor);
          Vector2D hotspot();
          Vector2D cursorSizeLogical();
  
-@@ -106,8 +108,6 @@ namespace Pointer {
+@@ -131,8 +133,6 @@ namespace Pointer {
          // closest valid point to a given one
          Vector2D closestValid(const Vector2D& pos);
  
 -        // returns the thing in device coordinates. Is NOT offset by the hotspot, relies on set_cursor with hotspot.
 -        Vector2D getCursorPosForMonitor(PHLMONITOR pMonitor);
          // returns the thing in logical coordinates of the monitor
-         CBox     getCursorBoxLogicalForMonitor(PHLMONITOR pMonitor);
+         CBox                 getCursorBoxLogicalForMonitor(PHLMONITOR pMonitor);
  

@@ -25,7 +25,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SNAPSHOT_MIRROR: https://stable-mirror.omarchy.org/$repo/os/$arch
   SIGNING_KEY_FPR: E0294A6FFD4CC7FF61F86F0BB0EE0B3F4029644C
   RELEASE: packages
 
@@ -36,14 +35,12 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 300
     steps:
-      - name: Use Omarchy's package snapshot
-        run: |
-          echo "Server = $SNAPSHOT_MIRROR" > /etc/pacman.d/mirrorlist
-          pacman-key --init
-          pacman-key --populate archlinux
-          pacman -Syyuu --noconfirm git sudo
-
       - uses: actions/checkout@v7
+
+      - name: Use Omarchy's stable repositories
+        run: |
+          bash tools/configure-omarchy-stable.sh
+          pacman -Syyuu --noconfirm git sudo mesa
 
       - name: Build and verify linked libraries
         env:
@@ -54,10 +51,32 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           chown -R builder "$GITHUB_WORKSPACE"
           read -r -a pkgs <<<"$PACKAGES"
+          compositor=false
+          for pkg in "${pkgs[@]}"; do
+            if [[ $pkg == hyprland || $pkg == aquamarine || $pkg == womarchy-session ]]; then compositor=true; fi
+          done
+          if $compositor; then
+            if [[ " ${pkgs[*]} " != *' aquamarine hyprland womarchy-session '* ]]; then
+              echo 'Build the compositor stack together, in order: aquamarine hyprland womarchy-session.' >&2
+              exit 1
+            fi
+          fi
           sudo -u builder env WOMARCHY_REPO="$GITHUB_WORKSPACE/out/repo" \
             bash linux/packages/build-all.sh "${pkgs[@]}"
           if [[ " ${pkgs[*]} " == *" mesa-womarchy "* ]]; then
             bash tools/check-mesa-llvm.sh out/repo
+          fi
+          if $compositor; then
+            pacman -U --noconfirm out/repo/womarchy-session-*.pkg.tar.zst
+            pacman -S --needed --noconfirm omarchy/omarchy-hyprland-titlebars xdg-desktop-portal-hyprland
+            pacman -T womarchy-hyprland-backend womarchy-aquamarine-backend
+            if pacman -Sp --noconfirm omarchy/hyprland > stock-plan.log 2>&1 ||
+               ! grep -Fq 'womarchy-hyprland-backend' stock-plan.log; then
+              echo 'Expected pacman to reject stock Hyprland because it lacks the Womarchy backend.' >&2
+              cat stock-plan.log >&2
+              exit 1
+            fi
+            sudo -u builder -H python3 tools/test-wsl-compositor.py
           fi
 
       - uses: actions/upload-artifact@v7

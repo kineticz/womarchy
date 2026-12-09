@@ -77,6 +77,13 @@ class MesaPkgbuildTests(unittest.TestCase):
                 '#!/bin/sh\necho "routine pacman output"\n'
                 'if [ "$1" = -Syyuu ] && [ "$MODE" = sync-failure ]; then exit 1; fi\n'
                 'if [ "$1" = -S ] && [ "$MODE" = install-failure ]; then exit 1; fi\n'
+                'if [ "$1" = -T ] && [ "$MODE" = stock ]; then exit 127; fi\n'
+                'if [ "$1" = -Si ]; then\n'
+                '  case "$2:$MODE" in\n'
+                '    omarchy/hyprland:drift) echo "Version : 99.0.0-1" ;;\n'
+                '    omarchy/hyprland:*) echo "Version : $HYPRLAND_BASE" ;;\n'
+                '    omarchy/aquamarine:*) echo "Version : $AQUAMARINE_BASE" ;;\n'
+                '  esac\nfi\n'
             )
             (bindir / "ldd").write_text(
                 '#!/bin/sh\ncase "$MODE" in\n'
@@ -86,16 +93,23 @@ class MesaPkgbuildTests(unittest.TestCase):
             )
             for path in bindir.iterdir():
                 path.chmod(0o755)
+            base_versions = {}
+            for package in ("hyprland", "aquamarine"):
+                lines = (PACKAGES / "ref" / f"{package}.PKGBUILD").read_text().splitlines()
+                ver, rel = (next(line.split("=", 1)[1] for line in lines if line.startswith(f"{key}="))
+                            for key in ("pkgver", "pkgrel"))
+                base_versions[f"{package.upper()}_BASE"] = f"{ver}-{rel}"
             expected = {
                 "healthy": "", "missing": "libLLVM.so.22.1 => not found",
                 "ldd-failure": "ldd failed", "sync-failure": "moving the container",
                 "install-failure": "packages no longer install",
+                "stock": "do not advertise both Womarchy backends", "drift": "stable Omarchy offers `99.0.0-1`",
             }
             for mode, marker in expected.items():
                 with self.subTest(mode=mode):
                     result = subprocess.run(
                         ["bash", str(ROOT / "tools/snapshot-report.sh")],
-                        env={**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "MODE": mode},
+                        env={**os.environ, **base_versions, "PATH": f"{bindir}:{os.environ['PATH']}", "MODE": mode},
                         capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -105,7 +119,7 @@ class MesaPkgbuildTests(unittest.TestCase):
                         self.assertEqual(result.stdout, "")
 
     def test_new_scripts_parse(self):
-        for name in ("publish-packages.sh", "check-mesa-llvm.sh", "snapshot-report.sh"):
+        for name in ("publish-packages.sh", "check-mesa-llvm.sh", "snapshot-report.sh", "configure-omarchy-stable.sh"):
             with self.subTest(script=name):
                 result = subprocess.run(["bash", "-n", str(ROOT / "tools" / name)],
                                         capture_output=True)

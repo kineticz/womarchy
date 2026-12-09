@@ -71,7 +71,7 @@ Xwayland (glamor on the render node), screen capture, and apps that probe `/dev/
 ## Result in the owner's desktop session (2026-11-10, later the same day)
 
 Built aquamarine + Hyprland with [aquamarine 0004](../../patches/aquamarine/0004-backend-wsl-offers-the-vgem-render-node-to-clients-W.patch)
-and [Hyprland 0007](../../patches/hyprland/0007-render-linux-dmabuf-work-on-a-vgem-render-node-WSL.patch) into a home-directory prefix
+and [Hyprland vgem patch](../../patches/hyprland/0006-render-linux-dmabuf-work-on-a-vgem-render-node-WSL.patch) into a home-directory prefix
 and ran the everyday session on it (user `hyprland.desktop` override + `~/.config/uwsm/env.d/20-womarchy-dmabuf`).
 
 What was needed beyond the plan above:
